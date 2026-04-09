@@ -1,0 +1,1211 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Amazon Gelo — Painel de Indicadores Logísticos</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #f7f9fc; --surface: #ffffff;
+    --blue: #1d6fa4; --blue-light: #e8f3fb; --blue-mid: #b5d4f4; --blue-dark: #0c447c;
+    --text: #111827; --text-2: #4b5563; --text-3: #9ca3af;
+    --border: #e5e7eb; --border-2: #d1d5db;
+    --green: #16a34a; --green-bg: #f0fdf4;
+    --red: #dc2626; --red-bg: #fef2f2;
+    --amber: #b45309; --amber-bg: #fffbeb;
+    --purple: #7c3aed; --purple-bg: #f5f3ff;
+    --teal: #0d9488; --teal-bg: #f0fdfa;
+    --radius: 10px;
+  }
+  body { font-family: -apple-system,'Segoe UI',sans-serif; background:var(--bg); color:var(--text); min-height:100vh; font-size:14px; line-height:1.5; }
+
+  /* Header */
+  header { background:var(--surface); border-bottom:1px solid var(--border); padding:0 28px; height:60px; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:100; box-shadow:0 1px 4px rgba(0,0,0,.06); }
+  .logo-area { display:flex; align-items:center; gap:12px; }
+  .logo-mark { width:36px; height:36px; background:var(--blue); border-radius:8px; display:flex; align-items:center; justify-content:center; color:white; font-size:18px; }
+  .logo-name { font-weight:700; font-size:16px; color:var(--text); letter-spacing:-0.3px; }
+  .logo-sub  { font-size:11px; color:var(--text-3); margin-top:1px; }
+  .header-center { font-size:13px; font-weight:600; color:var(--text-2); letter-spacing:0.5px; text-transform:uppercase; }
+  .header-right  { font-size:12px; color:var(--text-3); background:var(--bg); border:1px solid var(--border); padding:4px 12px; border-radius:20px; }
+
+  /* Import Bar */
+  .import-bar { background:var(--blue-dark); padding:10px 28px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .import-bar-title { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:1px; color:rgba(255,255,255,.55); flex-shrink:0; }
+  .import-slots { display:flex; gap:8px; flex-wrap:wrap; flex:1; }
+  .import-slot { position:relative; display:flex; align-items:center; gap:7px; background:rgba(255,255,255,.08); border:1.5px dashed rgba(255,255,255,.25); border-radius:8px; padding:6px 12px; cursor:pointer; transition:all .2s; font-size:12px; color:rgba(255,255,255,.7); font-weight:500; min-width:170px; }
+  .import-slot:hover { background:rgba(255,255,255,.14); border-color:rgba(255,255,255,.5); color:#fff; }
+  .import-slot.loaded { background:rgba(22,163,74,.2); border:1.5px solid rgba(22,163,74,.6); color:#86efac; }
+  .import-slot.error  { background:rgba(220,38,38,.15); border:1.5px solid rgba(220,38,38,.5); color:#fca5a5; }
+  .import-slot input[type=file] { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; }
+  .slot-icon { font-size:15px; flex-shrink:0; }
+  .slot-info { display:flex; flex-direction:column; gap:1px; }
+  .slot-label { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.7px; opacity:.7; }
+  .slot-name  { font-size:11px; font-weight:600; }
+  .btn-apply { background:var(--blue); color:#fff; border:none; padding:7px 18px; border-radius:7px; font-size:12px; font-weight:700; cursor:pointer; opacity:.4; pointer-events:none; transition:all .15s; }
+  .btn-apply.ready { opacity:1; pointer-events:all; }
+  .btn-apply.ready:hover { background:#1558a0; }
+  .btn-clear { background:transparent; color:rgba(255,255,255,.5); border:1px solid rgba(255,255,255,.2); padding:7px 14px; border-radius:7px; font-size:12px; font-weight:600; cursor:pointer; transition:all .15s; }
+  .btn-clear:hover { color:#fff; border-color:rgba(255,255,255,.5); }
+
+  /* Filters */
+  .filters-bar { background:var(--surface); border-bottom:1px solid var(--border); padding:10px 28px; display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; }
+  .filter-group { display:flex; flex-direction:column; gap:3px; }
+  .filter-label { font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:.8px; color:var(--text-3); }
+  .date-range { display:flex; align-items:center; gap:6px; }
+  .date-sep   { font-size:11px; color:var(--text-3); font-weight:600; }
+  .filter-group select,
+  .filter-group input[type=date] { background:var(--bg); border:1px solid var(--border-2); color:var(--text); padding:5px 10px; border-radius:6px; font-size:12px; outline:none; cursor:pointer; min-width:130px; }
+  .filter-group input[type=date] { min-width:0; width:130px; }
+  .filter-group select:focus,
+  .filter-group input:focus { border-color:var(--blue); box-shadow:0 0 0 3px rgba(29,111,164,.1); }
+  .btn-reset { background:#fff; border:1px solid var(--border-2); color:var(--text-2); padding:5px 14px; border-radius:6px; font-size:12px; font-weight:600; cursor:pointer; transition:all .15s; }
+  .btn-reset:hover { border-color:var(--blue); color:var(--blue); }
+
+  main { padding:24px 28px; max-width:1600px; margin:0 auto; }
+
+  /* Empty State */
+  .empty-state { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:80px 28px; text-align:center; }
+  .empty-icon  { font-size:52px; opacity:.2; }
+  .empty-title { font-size:16px; font-weight:700; color:var(--text-2); }
+  .empty-sub   { font-size:13px; color:var(--text-3); max-width:360px; }
+
+  /* Alert */
+  .alert-bar { background:var(--amber-bg); border:1px solid #fcd34d; border-radius:8px; padding:9px 16px; margin-bottom:20px; font-size:12px; color:var(--amber); font-weight:500; display:flex; align-items:center; gap:8px; }
+
+  /* Section Label */
+  .section-label { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:1.2px; color:var(--text-3); margin:28px 0 14px; display:flex; align-items:center; gap:10px; }
+  .section-label::after { content:''; flex:1; height:1px; background:var(--border); }
+  .sl-badge { background:var(--blue-light); color:var(--blue-dark); font-size:10px; font-weight:700; padding:1px 8px; border-radius:10px; white-space:nowrap; }
+  .sl-num { display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; background:var(--blue); color:#fff; border-radius:50%; font-size:10px; font-weight:800; flex-shrink:0; }
+
+  /* Cards */
+  .cards-row  { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; }
+  .cards-row3 { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:18px 20px; position:relative; }
+  .card-top-bar { position:absolute; top:0; left:0; right:0; height:3px; border-radius:10px 10px 0 0; }
+  .bar-blue   { background:var(--blue); }
+  .bar-black  { background:#111; }
+  .bar-green  { background:var(--green); }
+  .bar-amber  { background:#d97706; }
+  .bar-purple { background:var(--purple); }
+  .bar-red    { background:var(--red); }
+  .bar-teal   { background:var(--teal); }
+
+  .card-label { font-size:11px; color:var(--text-3); font-weight:600; text-transform:uppercase; letter-spacing:.8px; margin-bottom:6px; }
+  .card-value { font-size:36px; font-weight:800; line-height:1; letter-spacing:-1px; color:var(--text); }
+  .card-value.sm { font-size:22px; }
+  .card-sub   { font-size:12px; color:var(--text-2); margin-top:5px; }
+  .meta-row   { display:flex; align-items:center; gap:6px; margin-top:10px; font-size:11px; color:var(--text-3); }
+  .meta-dot   { width:6px; height:6px; border-radius:50%; flex-shrink:0; }
+
+  .chip { display:inline-block; margin-top:8px; padding:2px 9px; border-radius:20px; font-size:11px; font-weight:600; }
+  .chip-green  { background:var(--green-bg);  color:#15803d; }
+  .chip-amber  { background:var(--amber-bg);  color:var(--amber); }
+  .chip-red    { background:var(--red-bg);    color:var(--red); }
+  .chip-blue   { background:var(--blue-light); color:var(--blue-dark); }
+  .chip-purple { background:var(--purple-bg); color:var(--purple); }
+  .chip-teal   { background:var(--teal-bg);   color:var(--teal); }
+
+  /* Charts */
+  .charts-2   { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:14px; }
+  .charts-big { display:grid; grid-template-columns:2fr 1fr; gap:14px; margin-top:14px; }
+
+  .chart-box { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:18px 20px; position:relative; }
+  .chart-title { font-size:11px; font-weight:700; color:var(--text); text-transform:uppercase; letter-spacing:.8px; margin-bottom:14px; display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
+  .chart-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+  .dot-blue   { background:var(--blue); }
+  .dot-green  { background:var(--green); }
+  .dot-amber  { background:#d97706; }
+  .dot-purple { background:var(--purple); }
+  .dot-red    { background:var(--red); }
+  .dot-teal   { background:var(--teal); }
+  .dot-black  { background:#111; }
+  .chart-empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:12px; color:var(--text-3); pointer-events:none; padding-top:44px; }
+
+  /* Tables */
+  .tables-2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .table-box { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; }
+  .table-head { padding:13px 18px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; }
+  .table-head-title { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.8px; color:var(--text); }
+  .count-pill { background:var(--blue-light); color:var(--blue-dark); font-size:11px; font-weight:600; padding:2px 8px; border-radius:10px; }
+  .tbl-wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  thead th { padding:9px 14px; text-align:left; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.8px; color:var(--text-3); background:var(--bg); border-bottom:1px solid var(--border); white-space:nowrap; cursor:pointer; user-select:none; }
+  thead th:hover { color:var(--text); }
+  tbody tr { border-bottom:1px solid var(--border); }
+  tbody tr:last-child { border-bottom:none; }
+  tbody tr:hover { background:var(--blue-light); }
+  tbody td { padding:9px 14px; color:var(--text-2); white-space:nowrap; }
+
+  .tag { display:inline-block; padding:1px 7px; border-radius:4px; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.5px; }
+  .tag-red    { background:var(--red-bg);    color:var(--red); }
+  .tag-blue   { background:var(--blue-light); color:var(--blue-dark); }
+  .tag-amber  { background:var(--amber-bg);  color:var(--amber); }
+  .tag-gray   { background:#f3f4f6; color:#6b7280; }
+  .tag-green  { background:var(--green-bg);  color:#15803d; }
+  .tag-purple { background:var(--purple-bg); color:var(--purple); }
+
+  /* Ranking */
+  .ranking-list { padding:4px 0; }
+  .ranking-item { display:flex; align-items:center; gap:12px; padding:10px 18px; border-bottom:1px solid var(--border); }
+  .ranking-item:last-child { border-bottom:none; }
+  .ranking-pos { font-size:13px; font-weight:800; color:var(--text-3); min-width:22px; text-align:center; }
+  .ranking-pos.gold   { color:#d97706; }
+  .ranking-pos.silver { color:#6b7280; }
+  .ranking-pos.bronze { color:#b45309; }
+  .ranking-avatar { width:34px; height:34px; border-radius:50%; background:var(--blue-light); display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700; color:var(--blue-dark); flex-shrink:0; }
+  .ranking-info { flex:1; }
+  .ranking-name { font-size:12px; font-weight:700; color:var(--text); }
+  .ranking-sub  { font-size:11px; color:var(--text-3); margin-top:2px; }
+  .ranking-right { display:flex; flex-direction:column; align-items:flex-end; gap:3px; }
+  .ranking-score { font-size:16px; font-weight:800; }
+  .rk-bar-track { width:72px; height:4px; background:var(--border); border-radius:2px; overflow:hidden; }
+  .rk-bar-fill  { height:100%; border-radius:2px; }
+
+  /* Mini progress */
+  .bar-wrap  { display:flex; align-items:center; gap:8px; }
+  .bar-track { flex:1; height:5px; background:var(--border); border-radius:3px; overflow:hidden; min-width:50px; }
+  .bar-fill  { height:100%; border-radius:3px; }
+  .fill-blue   { background:var(--blue); }
+  .fill-green  { background:var(--green); }
+  .fill-amber  { background:#d97706; }
+  .fill-red    { background:var(--red); }
+  .fill-purple { background:var(--purple); }
+
+  .no-data { padding:30px; text-align:center; color:var(--text-3); font-size:12px; }
+
+  footer { margin-top:40px; padding:16px 28px; border-top:1px solid var(--border); background:var(--surface); display:flex; justify-content:space-between; font-size:11px; color:var(--text-3); }
+
+  /* Toast */
+  .toast-wrap { position:fixed; bottom:24px; right:24px; z-index:999; display:flex; flex-direction:column; gap:8px; }
+  .toast { background:#111; color:#f9fafb; border-radius:8px; padding:10px 16px; font-size:12px; font-weight:500; display:flex; align-items:center; gap:8px; box-shadow:0 4px 12px rgba(0,0,0,.25); animation:slideIn .25s ease; }
+  .toast.toast-ok   { background:#15803d; }
+  .toast.toast-err  { background:#dc2626; }
+  .toast.toast-info { background:#1d6fa4; }
+  @keyframes slideIn { from{opacity:0;transform:translateY(12px)} to{opacity:1;transform:translateY(0)} }
+  .hidden { display:none !important; }
+
+  @media(max-width:1100px) {
+    .cards-row,.cards-row3 { grid-template-columns:repeat(2,1fr); }
+    .charts-2,.charts-big,.tables-2 { grid-template-columns:1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo-area">
+    <div class="logo-mark">🧊</div>
+    <div>
+      <div class="logo-name">Amazon Gelo</div>
+      <div class="logo-sub">Filial Belém · Pará</div>
+    </div>
+  </div>
+  <div class="header-center">Painel de Indicadores Logísticos</div>
+  <div class="header-right" id="report-date">—</div>
+</header>
+
+<!-- IMPORTAÇÃO -->
+<div class="import-bar">
+  <span class="import-bar-title">📂 Relatórios</span>
+  <div class="import-slots">
+    <label class="import-slot" id="slot-indicators">
+      <input type="file" accept=".xlsx,.xls,.csv" onchange="handleFile(event,'indicators')" onclick="this.value=''">
+      <span class="slot-icon">📊</span>
+      <div class="slot-info"><span class="slot-label">Indicadores</span><span class="slot-name" id="slot-indicators-name">Selecionar arquivo…</span></div>
+    </label>
+    <label class="import-slot" id="slot-occurrence">
+      <input type="file" accept=".xlsx,.xls,.csv" onchange="handleFile(event,'occurrence')" onclick="this.value=''">
+      <span class="slot-icon">⚠️</span>
+      <div class="slot-info"><span class="slot-label">Ocorrências</span><span class="slot-name" id="slot-occurrence-name">Selecionar arquivo…</span></div>
+    </label>
+    <label class="import-slot" id="slot-time">
+      <input type="file" accept=".xlsx,.xls,.csv" onchange="handleFile(event,'time')" onclick="this.value=''">
+      <span class="slot-icon">⏱️</span>
+      <div class="slot-info"><span class="slot-label">Tempos de Serviço</span><span class="slot-name" id="slot-time-name">Selecionar arquivo…</span></div>
+    </label>
+  </div>
+  <button class="btn-apply" id="btn-apply" onclick="applyImports()">▶ Aplicar ao painel</button>
+  <button class="btn-clear" onclick="clearImports()">✕ Limpar</button>
+</div>
+
+<!-- FILTROS -->
+<div class="filters-bar">
+  <div class="filter-group">
+    <span class="filter-label">Período</span>
+    <div class="date-range">
+      <input type="date" id="filter-date-ini">
+      <span class="date-sep">até</span>
+      <input type="date" id="filter-date-fim">
+    </div>
+  </div>
+  <div class="filter-group">
+    <span class="filter-label">Rota</span>
+    <select id="filter-rota"><option value="">Todas as rotas</option></select>
+  </div>
+  <div class="filter-group">
+    <span class="filter-label">Operador</span>
+    <select id="filter-operador"><option value="">Todos os operadores</option></select>
+  </div>
+  <div class="filter-group">
+    <span class="filter-label">Status da Rota</span>
+    <select id="filter-status">
+      <option value="">Todos</option>
+      <option value="Em operação">Em operação</option>
+      <option value="Enviado">Enviado</option>
+      <option value="Concluído">Concluído</option>
+    </select>
+  </div>
+  <div class="filter-group">
+    <span class="filter-label">Tipo de Ocorrência</span>
+    <select id="filter-ocorrencia"><option value="">Todos</option></select>
+  </div>
+  <button class="btn-reset" onclick="resetFilters()">Limpar filtros</button>
+</div>
+
+<main>
+  <div class="empty-state" id="empty-state">
+    <div class="empty-icon">🧊</div>
+    <div class="empty-title">Nenhum relatório carregado</div>
+    <div class="empty-sub">Importe o arquivo de <strong>Indicadores</strong> para visualizar o painel. Os arquivos de Ocorrências e Tempos são opcionais.</div>
+  </div>
+
+  <div id="dashboard" class="hidden">
+
+    <div class="alert-bar hidden" id="alert-bar">
+      <span>⚠</span><span id="alert-text"></span>
+    </div>
+
+    <!-- ══════════════════════════════════════
+         1 · TAXA DE SUCESSO DA ROTA
+    ══════════════════════════════════════ -->
+    <div class="section-label">
+      <span class="sl-num">1</span>
+      <span>Taxa de Sucesso da Rota</span>
+      <span class="sl-badge">Meta ≥ 90%</span>
+    </div>
+
+    <div class="cards-row">
+      <div class="card">
+        <div class="card-top-bar bar-blue"></div>
+        <div class="card-label">Taxa de sucesso geral</div>
+        <div class="card-value" id="k1-taxa">—</div>
+        <div class="card-sub"   id="k1-taxa-sub">—</div>
+        <div class="chip"       id="k1-taxa-chip"></div>
+        <div class="meta-row"><div class="meta-dot" style="background:var(--green)"></div>Meta: ≥ 90%</div>
+      </div>
+      <div class="card">
+        <div class="card-top-bar bar-green"></div>
+        <div class="card-label">Total realizados</div>
+        <div class="card-value" id="k1-real">—</div>
+        <div class="card-sub"   id="k1-real-sub">—</div>
+        <div class="chip chip-green" id="k1-real-chip"></div>
+      </div>
+      <div class="card">
+        <div class="card-top-bar bar-amber"></div>
+        <div class="card-label">Total planejado</div>
+        <div class="card-value" id="k1-plan">—</div>
+        <div class="card-sub"   id="k1-plan-sub">—</div>
+        <div class="chip chip-blue" id="k1-plan-chip"></div>
+      </div>
+      <div class="card">
+        <div class="card-top-bar bar-black"></div>
+        <div class="card-label">Distância percorrida</div>
+        <div class="card-value" id="k1-dist">—</div>
+        <div class="card-sub"   id="k1-dist-sub">—</div>
+        <div class="chip"       id="k1-dist-chip"></div>
+      </div>
+    </div>
+
+    <div class="charts-big">
+      <div class="chart-box">
+        <div class="chart-title"><span class="chart-dot dot-blue"></span>Taxa de Sucesso por Rota — agrupado (%)</div>
+        <div style="position:relative;height:240px">
+          <canvas id="c1-sucesso"></canvas>
+          <div class="chart-empty hidden" id="empty-c1-sucesso">Nenhum dado</div>
+        </div>
+      </div>
+      <div class="chart-box">
+        <div class="chart-title"><span class="chart-dot dot-green"></span>Planejado vs. Realizado — por motorista</div>
+        <div style="position:relative;height:240px">
+          <canvas id="c1-realplan"></canvas>
+          <div class="chart-empty hidden" id="empty-c1-realplan">Nenhum dado</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════════════
+         2 · ÍNDICE DE OCORRÊNCIAS
+         → Removidos: card "Sem sucesso nem falha"
+                      gráfico "Ocorrências por Tipo"
+                      gráfico "Distribuição por Rota"
+    ══════════════════════════════════════ -->
+    <div class="section-label">
+      <span class="sl-num">2</span>
+      <span>Índice de Ocorrências Logísticas</span>
+      <span class="sl-badge">Meta ≤ 10%</span>
+    </div>
+
+    <!-- 3 cards (sem o card "Sem sucesso nem falha") -->
+    <div class="cards-row3">
+      <div class="card">
+        <div class="card-top-bar bar-red"></div>
+        <div class="card-label">Índice de ocorrências</div>
+        <div class="card-value" id="k2-idx">—</div>
+        <div class="card-sub"   id="k2-idx-sub">—</div>
+        <div class="chip"       id="k2-idx-chip"></div>
+        <div class="meta-row"><div class="meta-dot" style="background:var(--red)"></div>Meta: ≤ 10%</div>
+      </div>
+      <div class="card">
+        <div class="card-top-bar bar-amber"></div>
+        <div class="card-label">Com falha registrada</div>
+        <div class="card-value" id="k2-falha">—</div>
+        <div class="card-sub"   id="k2-falha-sub">—</div>
+        <div class="chip"       id="k2-falha-chip"></div>
+      </div>
+      <div class="card">
+        <div class="card-top-bar bar-red"></div>
+        <div class="card-label">Descrição mais frequente</div>
+        <div class="card-value sm" id="k2-desc">—</div>
+        <div class="card-sub"     id="k2-desc-sub">—</div>
+        <div class="chip chip-red"></div>
+      </div>
+    </div>
+
+    <!-- 2 gráficos: Ocorrências por Descrição + Status dos Serviços por Rota -->
+    <div class="charts-2">
+      <div class="chart-box">
+        <div class="chart-title"><span class="chart-dot dot-amber"></span>Ocorrências por Descrição</div>
+        <div style="position:relative;height:260px">
+          <canvas id="c2-desc"></canvas>
+          <div class="chart-empty hidden" id="empty-c2-desc">Sem ocorrências</div>
+        </div>
+      </div>
+      <div class="chart-box">
+        <div class="chart-title"><span class="chart-dot dot-teal"></span>Status dos Serviços por Rota (sucesso · falha · pendente)</div>
+        <div style="position:relative;height:260px">
+          <canvas id="c2-status"></canvas>
+          <div class="chart-empty hidden" id="empty-c2-status">Nenhum dado</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Ocorrências por motorista — linha completa -->
+    <div style="margin-top:14px">
+      <div class="chart-box">
+        <div class="chart-title"><span class="chart-dot dot-red"></span>Ocorrências por Motorista</div>
+        <div style="position:relative;height:220px">
+          <canvas id="c2-motor"></canvas>
+          <div class="chart-empty hidden" id="empty-c2-motor">Sem ocorrências</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════════════
+         3 · EFICIÊNCIA POR DISTÂNCIA
+    ══════════════════════════════════════ -->
+    <div class="section-label">
+      <span class="sl-num">3</span>
+      <span>Eficiência Logística por Distância</span>
+      <span class="sl-badge">Sucessos / km percorrido · evolução +5%/mês</span>
+    </div>
+
+    <div class="cards-row3">
+      <div class="card">
+        <div class="card-top-bar bar-green"></div>
+        <div class="card-label">Melhor eficiência</div>
+        <div class="card-value" id="k3-best">—</div>
+        <div class="card-sub"   id="k3-best-sub">—</div>
+        <div class="chip chip-green" id="k3-best-chip"></div>
+        <div class="meta-row"><div class="meta-dot" style="background:var(--green)"></div>Sucessos por km percorrido</div>
+      </div>
+      <div class="card">
+        <div class="card-top-bar bar-blue"></div>
+        <div class="card-label">Eficiência média</div>
+        <div class="card-value" id="k3-med">—</div>
+        <div class="card-sub"   id="k3-med-sub">—</div>
+        <div class="chip chip-blue" id="k3-med-chip"></div>
+        <div class="meta-row"><div class="meta-dot" style="background:var(--blue)"></div>Média das rotas com dados</div>
+      </div>
+      <div class="card">
+        <div class="card-top-bar bar-amber"></div>
+        <div class="card-label">Menor eficiência</div>
+        <div class="card-value" id="k3-low">—</div>
+        <div class="card-sub"   id="k3-low-sub">—</div>
+        <div class="chip chip-amber" id="k3-low-chip"></div>
+        <div class="meta-row"><div class="meta-dot" style="background:#d97706"></div>Rota com menor retorno/km</div>
+      </div>
+    </div>
+
+    <div class="charts-2">
+      <div class="chart-box">
+        <div class="chart-title"><span class="chart-dot dot-green"></span>Sucessos por km — agrupado por rota</div>
+        <div style="position:relative;height:240px">
+          <canvas id="c3-efic"></canvas>
+          <div class="chart-empty hidden" id="empty-c3-efic">Nenhum dado</div>
+        </div>
+      </div>
+      <div class="chart-box">
+        <div class="chart-title"><span class="chart-dot dot-blue"></span>% Distância Percorrida vs. Planejada — por rota</div>
+        <div style="position:relative;height:240px">
+          <canvas id="c3-dist"></canvas>
+          <div class="chart-empty hidden" id="empty-c3-dist">Nenhum dado</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════════════
+         4 · ADERÊNCIA AO REGISTRO
+    ══════════════════════════════════════ -->
+    <div class="section-label">
+      <span class="sl-num">4</span>
+      <span>Aderência ao Registro de Etapas</span>
+      <span class="sl-badge">Meta ≥ 95%</span>
+    </div>
+
+    <div class="cards-row">
+      <div class="card">
+        <div class="card-top-bar bar-purple"></div>
+        <div class="card-label">Aderência média geral</div>
+        <div class="card-value" id="k4-med">—</div>
+        <div class="card-sub"   id="k4-med-sub">—</div>
+        <div class="chip"       id="k4-med-chip"></div>
+        <div class="meta-row"><div class="meta-dot" style="background:var(--purple)"></div>Meta: ≥ 95%</div>
+      </div>
+      <div class="card">
+        <div class="card-top-bar bar-green"></div>
+        <div class="card-label">Melhor aderência</div>
+        <div class="card-value sm" id="k4-best">—</div>
+        <div class="card-sub"     id="k4-best-sub">—</div>
+        <div class="chip chip-green"></div>
+      </div>
+      <div class="card">
+        <div class="card-top-bar bar-red"></div>
+        <div class="card-label">Menor aderência</div>
+        <div class="card-value sm" id="k4-low">—</div>
+        <div class="card-sub"     id="k4-low-sub">—</div>
+        <div class="chip chip-red"></div>
+      </div>
+      <div class="card">
+        <div class="card-top-bar bar-blue"></div>
+        <div class="card-label">Motoristas abaixo de 95%</div>
+        <div class="card-value" id="k4-fail">—</div>
+        <div class="card-sub"   id="k4-fail-sub">—</div>
+        <div class="chip"       id="k4-fail-chip"></div>
+      </div>
+    </div>
+
+    <div class="charts-2">
+      <div class="chart-box">
+        <div class="chart-title"><span class="chart-dot dot-purple"></span>Aderência (%) + Serviços Totais — por motorista</div>
+        <div style="position:relative;height:260px">
+          <canvas id="c4-ader"></canvas>
+          <div class="chart-empty hidden" id="empty-c4-ader">Nenhum dado</div>
+        </div>
+      </div>
+      <div class="table-box" style="border-radius:var(--radius)">
+        <div class="table-head">
+          <span class="table-head-title">🏆 Ranking — Uso do App</span>
+          <span class="count-pill" id="ranking-count">0 motoristas</span>
+        </div>
+        <div class="ranking-list" id="ranking-list"></div>
+      </div>
+    </div>
+
+    <!-- DETALHAMENTO -->
+    <div class="section-label"><span>Detalhamento</span></div>
+
+    <div class="tables-2">
+      <div class="table-box">
+        <div class="table-head">
+          <span class="table-head-title">Ocorrências por cliente</span>
+          <span class="count-pill" id="occ-count">0 registros</span>
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr>
+              <th>Cliente</th><th>Tipo</th><th>Descrição</th><th>Rota</th><th>Status</th>
+            </tr></thead>
+            <tbody id="tbody-occ"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="table-box">
+        <div class="table-head">
+          <span class="table-head-title">Desempenho consolidado por motorista</span>
+          <span class="count-pill" id="mot-count">0 motoristas</span>
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr>
+              <th onclick="sortTbl(this,0)">Motorista ↕</th>
+              <th onclick="sortTbl(this,1)">Plan. ↕</th>
+              <th onclick="sortTbl(this,2)">Real. ↕</th>
+              <th onclick="sortTbl(this,3)">Taxa ↕</th>
+              <th onclick="sortTbl(this,4)">Falhas ↕</th>
+              <th onclick="sortTbl(this,5)">Pend. ↕</th>
+              <th onclick="sortTbl(this,6)">Ocorr. ↕</th>
+              <th onclick="sortTbl(this,7)">Aderência ↕</th>
+            </tr></thead>
+            <tbody id="tbody-mot"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /dashboard -->
+</main>
+
+<div class="toast-wrap" id="toast-wrap"></div>
+
+<footer>
+  <span>Indicadores: Amazon Gelo · Elaborado por Carlos Rangel dos Santos · Belém, Pará</span>
+  <span id="footer-date"></span>
+</footer>
+
+<script>
+/* ═══════════════════════════════════════════
+   ESTADO GLOBAL
+═══════════════════════════════════════════ */
+const RAW = { indicators:null, occurrence:null, time:null };
+let DATA=[], OCCS=[];
+let fData=[], fOccs=[];
+const CH = {};
+const PAL = ['#1d6fa4','#16a34a','#d97706','#dc2626','#7c3aed','#0d9488','#be185d','#92400e','#065f46','#1e1b4b','#b91c1c','#0369a1'];
+
+/* ═══════════════════════════════════════════
+   TOAST
+═══════════════════════════════════════════ */
+function toast(msg, type='info', dur=3500){
+  const w=document.getElementById('toast-wrap');
+  const e=document.createElement('div');
+  e.className=`toast toast-${type}`;
+  e.innerHTML=`<span>${{ok:'✅',err:'❌',info:'ℹ️'}[type]||'ℹ️'}</span><span>${msg}</span>`;
+  w.appendChild(e); setTimeout(()=>e.remove(), dur);
+}
+
+/* ═══════════════════════════════════════════
+   LEITURA DE ARQUIVO
+═══════════════════════════════════════════ */
+function handleFile(ev, slot){
+  const f=ev.target.files[0]; if(!f) return;
+  const r=new FileReader();
+  r.onload=e=>{
+    try{
+      const wb=XLSX.read(e.target.result,{type:'array'});
+      const ws=wb.Sheets[wb.SheetNames[0]];
+      const js=XLSX.utils.sheet_to_json(ws,{defval:''});
+      if(!js.length) throw new Error('Arquivo vazio.');
+      RAW[slot]=js;
+      slotOk(slot, f.name);
+      checkReady();
+      toast(`"${f.name}" carregado!`, 'ok');
+    }catch(err){ slotErr(slot); toast(`Erro: ${err.message}`, 'err', 5000); }
+  };
+  r.readAsArrayBuffer(f);
+}
+function slotOk(slot, fn){
+  const el=document.getElementById(`slot-${slot}`);
+  el.classList.remove('error'); el.classList.add('loaded');
+  document.getElementById(`slot-${slot}-name`).textContent = fn.length>26 ? fn.slice(0,24)+'…' : fn;
+}
+function slotErr(slot){
+  const el=document.getElementById(`slot-${slot}`);
+  el.classList.remove('loaded'); el.classList.add('error');
+  document.getElementById(`slot-${slot}-name`).textContent = 'Erro ao carregar';
+}
+function checkReady(){ document.getElementById('btn-apply').classList.toggle('ready', RAW.indicators!==null); }
+
+/* ═══════════════════════════════════════════
+   LIMPAR
+═══════════════════════════════════════════ */
+function clearImports(){
+  ['indicators','occurrence','time'].forEach(s=>{
+    RAW[s]=null;
+    document.getElementById(`slot-${s}`).classList.remove('loaded','error');
+    document.getElementById(`slot-${s}-name`).textContent='Selecionar arquivo…';
+  });
+  DATA=[]; OCCS=[]; fData=[]; fOccs=[];
+  document.getElementById('dashboard').classList.add('hidden');
+  document.getElementById('empty-state').classList.remove('hidden');
+  document.getElementById('btn-apply').classList.remove('ready');
+  document.getElementById('report-date').textContent='—';
+  Object.values(CH).forEach(c=>c.destroy()); Object.keys(CH).forEach(k=>delete CH[k]);
+  resetSelects();
+  toast('Importações limpas.','info');
+}
+
+/* ═══════════════════════════════════════════
+   PARSERS
+═══════════════════════════════════════════ */
+function norm(s){ return String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim(); }
+function fk(obj,...cc){
+  const ks=Object.keys(obj);
+  for(const c of cc){ const n=norm(c); const f=ks.find(k=>norm(k)===n); if(f!=null)return f; }
+  for(const c of cc){ const n=norm(c); const f=ks.find(k=>norm(k).includes(n)); if(f!=null)return f; }
+  return null;
+}
+function pf(v){ const s=String(v).replace('%','').replace(',','.').trim(); const n=parseFloat(s); return isNaN(n)?0:n; }
+function toISO(raw){ const s=String(raw).trim(); if(s.includes('/')){ const[d,m,y]=s.split('/'); return`${y}-${m.padStart(2,'0')}-${d.padStart(2,'0')}`; } return s; }
+function cap(s){ return s.replace(/\b\w/g,c=>c.toUpperCase()); }
+function rotaBase(r){ const m=String(r).match(/Rota\s*\d+/i); return m?m[0].replace(/\s+/,' ').trim():String(r).split(':')[0].trim(); }
+
+function parseIndicators(rows){
+  return rows.map(r=>{
+    const kRota =fk(r,'Rota');
+    const kStat =fk(r,'Status da Rota');
+    const kData =fk(r,'Data');
+    const kOp   =fk(r,'Operador');
+    const kPlan =fk(r,'Serviços Planejados');
+    const kReal =fk(r,'Serviços Realizados');
+    const kPct  =fk(r,'Realizados %');
+    const kDistP=fk(r,'Distância Percorrida (km)');
+    const kDistT=fk(r,'Distância (km)');
+    const kAder =fk(r,'% de Aderência de Sequência','Aderência');
+    const kSuc  =fk(r,'Realizados com Sucesso');
+    const kFalha=fk(r,'Realizados com Falha');
+
+    let distP=0, distT=0;
+    const dr=kDistT?String(r[kDistT]):'0';
+    if(dr.includes('/')){ const[a,b]=dr.split('/'); distP=pf(a); distT=pf(b); }
+    else{ distP=pf(kDistP?r[kDistP]:0); distT=pf(dr); }
+
+    let pct=pf(kPct?r[kPct]:0);
+    if(pct>100) pct=pf(String(r[kPct]).split('%')[0]);
+
+    const pSlash=k=>{ if(!k)return 0; const v=String(r[k]); return v.includes('/')?parseInt(v.split('/')[0])||0:parseInt(v)||0; };
+    const suc  =pSlash(kSuc);
+    const falha=pSlash(kFalha);
+    const real =parseInt(kReal?r[kReal]:0)||0;
+    const plan =parseInt(kPlan?r[kPlan]:0)||0;
+    const pend =Math.max(0, real-suc-falha);
+    const ader =Math.min(pf(kAder?String(r[kAder]).replace('%',''):0), 100);
+
+    return{
+      data:    toISO(kData?r[kData]:''),
+      rota:    kRota?String(r[kRota]).trim():'',
+      status:  kStat?String(r[kStat]).trim():'',
+      operador:kOp?cap(String(r[kOp]).trim()):'',
+      plan, real, pct:Math.min(pct,100),
+      distP, distT, ader, suc, falha, pend
+    };
+  }).filter(r=>r.rota);
+}
+
+function parseOccurrence(rows){
+  return rows.map(r=>{
+    const kRota=fk(r,'Rota'); const kStat=fk(r,'Status da Rota');
+    const kData=fk(r,'Data Rota','Data'); const kCli=fk(r,'Nome Cliente');
+    const kTipo=fk(r,'Tipo da Ocorrência','Tipo');
+    const kDesc=fk(r,'Descrição da Ocorrência','Descrição');
+    const kReg =fk(r,'Registro'); const kOp=fk(r,'Operador');
+    return{
+      data:    toISO(kData?r[kData]:''),
+      rota:    kRota?String(r[kRota]).trim():'',
+      rotaStat:kStat?String(r[kStat]).trim():'',
+      cliente: kCli?String(r[kCli]).trim():'',
+      tipo:    kTipo?String(r[kTipo]).trim():'',
+      desc:    kDesc?String(r[kDesc]).trim():'',
+      status:  kReg?String(r[kReg]).trim():'',
+      op:      kOp?cap(String(r[kOp]).trim()):''
+    };
+  }).filter(o=>o.rota&&o.cliente);
+}
+
+/* ═══════════════════════════════════════════
+   APLICAR IMPORTAÇÕES
+═══════════════════════════════════════════ */
+function applyImports(){
+  if(!RAW.indicators){ toast('O arquivo de Indicadores é obrigatório.','err'); return; }
+  try{
+    DATA =parseIndicators(RAW.indicators);
+    OCCS =RAW.occurrence?parseOccurrence(RAW.occurrence):[];
+    if(!DATA.length) throw new Error('Nenhuma rota válida encontrada.');
+    const dates=[...new Set(DATA.map(r=>r.data))].sort();
+    if(dates.length){ const[y,m,d]=dates[dates.length-1].split('-'); document.getElementById('report-date').textContent=`${d}/${m}/${y}`; }
+    rebuildSelects();
+    applyFilters();
+    document.getElementById('empty-state').classList.add('hidden');
+    document.getElementById('dashboard').classList.remove('hidden');
+    const now=new Date();
+    document.getElementById('footer-date').textContent=`Gerado em: ${now.toLocaleDateString('pt-BR')} ${now.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}`;
+    toast(`Painel atualizado — ${DATA.length} rotas.`,'ok');
+  }catch(err){ toast(`Erro: ${err.message}`,'err',6000); console.error(err); }
+}
+
+/* ═══════════════════════════════════════════
+   FILTROS
+═══════════════════════════════════════════ */
+function resetSelects(){
+  document.getElementById('filter-rota').innerHTML     ='<option value="">Todas as rotas</option>';
+  document.getElementById('filter-operador').innerHTML ='<option value="">Todos os operadores</option>';
+  document.getElementById('filter-ocorrencia').innerHTML='<option value="">Todos</option>';
+}
+function rebuildSelects(){
+  resetSelects();
+  const rs=document.getElementById('filter-rota');
+  const os=document.getElementById('filter-operador');
+  const oc=document.getElementById('filter-ocorrencia');
+  [...new Map(DATA.map(r=>[r.rota,r])).values()].forEach(r=>rs.innerHTML+=`<option value="${r.rota}">${r.rota}</option>`);
+  [...new Map(DATA.map(r=>[r.operador,r])).values()].forEach(r=>os.innerHTML+=`<option value="${r.operador}">${r.operador}</option>`);
+  [...new Set(OCCS.map(o=>o.tipo))].forEach(t=>oc.innerHTML+=`<option value="${t}">${t}</option>`);
+  ['filter-rota','filter-operador','filter-status','filter-ocorrencia','filter-date-ini','filter-date-fim'].forEach(id=>{
+    const el=document.getElementById(id), cl=el.cloneNode(true);
+    el.parentNode.replaceChild(cl,el);
+    cl.addEventListener('change',applyFilters);
+  });
+  document.querySelector('.btn-reset').onclick=resetFilters;
+}
+function resetFilters(){
+  ['filter-rota','filter-operador','filter-status','filter-ocorrencia'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('filter-date-ini').value='';
+  document.getElementById('filter-date-fim').value='';
+  applyFilters();
+}
+function inRange(d,ini,fim){ if(!ini&&!fim)return true; if(ini&&d<ini)return false; if(fim&&d>fim)return false; return true; }
+function applyFilters(){
+  const rota=document.getElementById('filter-rota').value;
+  const op  =document.getElementById('filter-operador').value;
+  const stat=document.getElementById('filter-status').value;
+  const tipo=document.getElementById('filter-ocorrencia').value;
+  const ini =document.getElementById('filter-date-ini').value;
+  const fim =document.getElementById('filter-date-fim').value;
+  fData=DATA.filter(r=>(!rota||r.rota===rota)&&(!op||r.operador===op)&&(!stat||r.status===stat)&&inRange(r.data,ini,fim));
+  const rsMap=Object.fromEntries(DATA.map(r=>[r.rota+r.data,r.status]));
+  fOccs=OCCS.filter(o=>(!rota||o.rota===rota)&&(!op||o.op===op)&&(!tipo||o.tipo===tipo)&&(!stat||rsMap[o.rota+o.data]===stat)&&inRange(o.data,ini,fim));
+  render();
+}
+
+/* ═══════════════════════════════════════════
+   RENDER MASTER
+═══════════════════════════════════════════ */
+function render(){
+  renderAlerts();
+  kpi1(); kpi2(); kpi3(); kpi4();
+  c1Sucesso(); c1RealPlan();
+  c2Desc(); c2Status(); c2Motor();
+  c3Efic(); c3Dist();
+  c4Ader(); c4Ranking();
+  tblOcc(); tblMot();
+}
+
+function renderAlerts(){
+  const al=fData.filter(r=>r.status==='Enviado'&&r.real===0).map(r=>`Rota não iniciada: ${r.rota} (${r.operador})`);
+  const bar=document.getElementById('alert-bar');
+  if(al.length){ txt('alert-text',al.join(' · ')); bar.classList.remove('hidden'); }
+  else bar.classList.add('hidden');
+}
+
+/* ═══════════════════════════════════════════
+   KPI 1
+═══════════════════════════════════════════ */
+function kpi1(){
+  const totPlan =fData.reduce((s,r)=>s+r.plan,0);
+  const totReal =fData.reduce((s,r)=>s+r.real,0);
+  const totDistP=fData.reduce((s,r)=>s+r.distP,0);
+  const totDistT=fData.reduce((s,r)=>s+r.distT,0);
+  const taxa    =totPlan>0?totReal/totPlan*100:0;
+
+  txt('k1-taxa', taxa.toFixed(1)+'%');
+  txt('k1-taxa-sub', `${totReal} de ${totPlan} serviços realizados`);
+  setChip('k1-taxa-chip', taxa>=90?'✅ Meta atingida':taxa>0?'⚠ Abaixo da meta':'Não iniciado', taxa>=90?'chip-green':taxa>0?'chip-amber':'chip-red');
+
+  txt('k1-real', totReal);
+  txt('k1-real-sub', `em ${fData.length} rota(s)`);
+  setChip('k1-real-chip', fData.length+' rotas', 'chip-green');
+
+  txt('k1-plan', totPlan);
+  txt('k1-plan-sub', `${fData.length} rota(s) ativas`);
+  setChip('k1-plan-chip', fData.length+' rotas', 'chip-blue');
+
+  const dp=totDistT>0?totDistP/totDistT*100:0;
+  txt('k1-dist', Math.round(totDistP)+' km');
+  txt('k1-dist-sub', `de ${Math.round(totDistT)} km planejados`);
+  setChip('k1-dist-chip', dp.toFixed(0)+'% do planejado', dp>=80?'chip-green':'chip-blue');
+}
+
+/* ═══════════════════════════════════════════
+   KPI 2  (sem card "Sem sucesso nem falha")
+═══════════════════════════════════════════ */
+function kpi2(){
+  const totPlan =fData.reduce((s,r)=>s+r.plan,0);
+  const totOcc  =fOccs.length;
+  const totFalha=fData.reduce((s,r)=>s+r.falha,0);
+  const idx     =totPlan>0?totOcc/totPlan*100:0;
+
+  txt('k2-idx', idx.toFixed(1)+'%');
+  txt('k2-idx-sub', `${totOcc} ocorrência(s) em ${totPlan} serviços`);
+  setChip('k2-idx-chip', idx===0?'Sem ocorrências':idx<=10?'Dentro da meta':'⚠ Acima da meta', idx===0?'chip-green':idx<=10?'chip-amber':'chip-red');
+
+  txt('k2-falha', totFalha);
+  txt('k2-falha-sub', 'serviços com falha registrada');
+  setChip('k2-falha-chip', totFalha===0?'Nenhuma falha':totFalha+' falhas', totFalha===0?'chip-green':'chip-amber');
+
+  const byDesc={};
+  fOccs.forEach(o=>{ const d=o.desc||'Sem descrição'; byDesc[d]=(byDesc[d]||0)+1; });
+  const top=Object.entries(byDesc).sort((a,b)=>b[1]-a[1])[0];
+  if(top){ txt('k2-desc',top[0]); txt('k2-desc-sub',top[1]+' ocorrência(s)'); }
+  else   { txt('k2-desc','—');    txt('k2-desc-sub','nenhuma ocorrência'); }
+}
+
+/* ═══════════════════════════════════════════
+   KPI 3  (Sucessos / km percorrido)
+═══════════════════════════════════════════ */
+function kpi3(){
+  const byRota={};
+  fData.filter(r=>r.distP>0).forEach(r=>{
+    const k=rotaBase(r.rota);
+    if(!byRota[k]) byRota[k]={suc:0,dist:0};
+    byRota[k].suc +=r.suc;
+    byRota[k].dist+=r.distP;
+  });
+  const efics=Object.entries(byRota)
+    .filter(([,v])=>v.dist>0)
+    .map(([k,v])=>({rota:k, v:parseFloat((v.suc/v.dist).toFixed(4)), suc:v.suc, dist:v.dist}));
+  if(!efics.length){ ['k3-best','k3-med','k3-low'].forEach(id=>txt(id,'—')); return; }
+  efics.sort((a,b)=>b.v-a.v);
+  const best=efics[0], low=efics[efics.length-1];
+  const med =efics.reduce((s,e)=>s+e.v,0)/efics.length;
+  txt('k3-best', best.v.toFixed(3)); txt('k3-best-sub', `suc/km · ${best.rota}`); setChip('k3-best-chip', `${best.suc} suc. em ${best.dist.toFixed(1)} km`,'chip-green');
+  txt('k3-med',  med.toFixed(3));   txt('k3-med-sub',  `média de ${efics.length} rota(s)`);  setChip('k3-med-chip',  efics.length+' rotas','chip-blue');
+  txt('k3-low',  low.v.toFixed(3)); txt('k3-low-sub',  `suc/km · ${low.rota}`);  setChip('k3-low-chip',  `${low.suc} suc. em ${low.dist.toFixed(1)} km`,'chip-amber');
+}
+
+/* ═══════════════════════════════════════════
+   KPI 4
+═══════════════════════════════════════════ */
+function kpi4(){
+  const byOp={};
+  fData.forEach(r=>{
+    if(!byOp[r.operador]) byOp[r.operador]={sum:0,cnt:0};
+    byOp[r.operador].sum+=r.ader; byOp[r.operador].cnt++;
+  });
+  const ops=Object.entries(byOp).map(([op,v])=>({op,ader:v.cnt>0?v.sum/v.cnt:0}));
+  if(!ops.length){ ['k4-med','k4-best','k4-low','k4-fail'].forEach(id=>txt(id,'—')); return; }
+  const med =ops.reduce((s,x)=>s+x.ader,0)/ops.length;
+  const best=ops.reduce((a,b)=>a.ader>b.ader?a:b);
+  const low =ops.reduce((a,b)=>a.ader<b.ader?a:b);
+  const fail=ops.filter(x=>x.ader<95).length;
+  txt('k4-med', med.toFixed(1)+'%'); txt('k4-med-sub', `média de ${ops.length} motoristas`);
+  setChip('k4-med-chip', med>=95?'✅ Meta atingida':med>0?'⚠ Abaixo da meta':'Sem dados', med>=95?'chip-green':med>0?'chip-amber':'chip-red');
+  txt('k4-best', best.ader.toFixed(0)+'%'); txt('k4-best-sub', best.op);
+  txt('k4-low',  low.ader.toFixed(0)+'%');  txt('k4-low-sub',  low.op);
+  txt('k4-fail', fail); txt('k4-fail-sub', `de ${ops.length} motoristas`);
+  setChip('k4-fail-chip', fail===0?'Todos na meta':fail+' abaixo de 95%', fail===0?'chip-green':'chip-amber');
+}
+
+/* ═══════════════════════════════════════════
+   HELPERS CHART
+═══════════════════════════════════════════ */
+const TT  ={backgroundColor:'#111',titleColor:'#f9fafb',bodyColor:'#d1d5db',padding:9,borderWidth:0};
+const TICK={color:'#9ca3af',font:{size:11}};
+const GRID={color:'rgba(0,0,0,0.06)'};
+function kill(id){ if(CH[id]){ CH[id].destroy(); delete CH[id]; } }
+function emptyToggle(id, show){ const e=document.getElementById('empty-'+id); if(e) e.classList.toggle('hidden',!show); }
+function pie(id, labels, vals, cutout='60%'){
+  kill(id);
+  if(!labels.length){ emptyToggle(id,true); return; } emptyToggle(id,false);
+  CH[id]=new Chart(document.getElementById(id).getContext('2d'),{
+    type:'doughnut',
+    data:{labels, datasets:[{data:vals, backgroundColor:labels.map((_,i)=>PAL[i%PAL.length]), borderWidth:0, hoverOffset:6}]},
+    options:{responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{position:'bottom',labels:{color:'#6b7280',font:{size:10},boxWidth:10,padding:8}},tooltip:TT}, cutout}
+  });
+}
+
+/* ═══════════════════════════════════════════
+   GRÁFICOS — INDICADOR 1
+═══════════════════════════════════════════ */
+function c1Sucesso(){
+  kill('c1-sucesso');
+  if(!fData.length){ emptyToggle('c1-sucesso',true); return; } emptyToggle('c1-sucesso',false);
+  const byR={};
+  fData.forEach(r=>{ const k=rotaBase(r.rota); if(!byR[k])byR[k]={plan:0,real:0}; byR[k].plan+=r.plan; byR[k].real+=r.real; });
+  const labels=Object.keys(byR);
+  const vals  =labels.map(k=>byR[k].plan>0?parseFloat((byR[k].real/byR[k].plan*100).toFixed(1)):0);
+  const colors=vals.map(v=>v>=90?'#16a34a':v>=50?'#1d6fa4':v>0?'#d97706':'#dc2626');
+  CH['c1-sucesso']=new Chart(document.getElementById('c1-sucesso').getContext('2d'),{
+    type:'bar',
+    data:{labels, datasets:[{label:'% realizado', data:vals, backgroundColor:colors, borderRadius:5, borderSkipped:false}]},
+    options:{indexAxis:'y', responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false}, tooltip:{...TT, callbacks:{label:c=>{const k=labels[c.dataIndex]; return[` ${c.parsed.x.toFixed(1)}%`,` ${byR[k].real}/${byR[k].plan} serviços`];}}}},
+      scales:{x:{ticks:{...TICK,callback:v=>v+'%'}, grid:GRID, max:100}, y:{ticks:TICK, grid:GRID}}
+    }
+  });
+}
+
+function c1RealPlan(){
+  kill('c1-realplan');
+  if(!fData.length){ emptyToggle('c1-realplan',true); return; } emptyToggle('c1-realplan',false);
+  const byOp={};
+  fData.forEach(r=>{ if(!byOp[r.operador])byOp[r.operador]={plan:0,real:0}; byOp[r.operador].plan+=r.plan; byOp[r.operador].real+=r.real; });
+  const ops   =Object.keys(byOp);
+  const labels=ops.map(o=>o.split(' ')[0]);
+  CH['c1-realplan']=new Chart(document.getElementById('c1-realplan').getContext('2d'),{
+    type:'bar',
+    data:{labels, datasets:[
+      {label:'Planejados', data:ops.map(k=>byOp[k].plan), backgroundColor:'#e5e7eb', borderRadius:4, borderSkipped:false},
+      {label:'Realizados', data:ops.map(k=>byOp[k].real), backgroundColor:'#1d6fa4', borderRadius:4, borderSkipped:false}
+    ]},
+    options:{responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'#6b7280',font:{size:11},boxWidth:10}}, tooltip:{...TT, callbacks:{label:c=>{const k=ops[c.dataIndex]; return[` ${c.dataset.label}: ${c.parsed.y}`,` Taxa: ${byOp[k].plan>0?(byOp[k].real/byOp[k].plan*100).toFixed(1):0}%`];}}}},
+      scales:{x:{ticks:TICK, grid:GRID}, y:{ticks:TICK, grid:GRID}}
+    }
+  });
+}
+
+/* ═══════════════════════════════════════════
+   GRÁFICOS — INDICADOR 2
+   Mantidos: Ocorrências por Descrição (pizza)
+             Status dos Serviços por Rota (barras)
+             Ocorrências por Motorista (barras)
+   Removidos: Ocorrências por Tipo
+              Distribuição por Rota
+═══════════════════════════════════════════ */
+function c2Desc(){
+  const m={};
+  fOccs.forEach(o=>{ const d=o.desc||'Sem descrição'; m[d]=(m[d]||0)+1; });
+  const labels=Object.keys(m).map(l=>l.length>32?l.slice(0,30)+'…':l);
+  pie('c2-desc', labels, Object.values(m));
+}
+
+function c2Status(){
+  kill('c2-status');
+  if(!fData.length){ emptyToggle('c2-status',true); return; } emptyToggle('c2-status',false);
+  const byR={};
+  fData.forEach(r=>{ const k=rotaBase(r.rota); if(!byR[k])byR[k]={suc:0,falha:0,pend:0}; byR[k].suc+=r.suc; byR[k].falha+=r.falha; byR[k].pend+=r.pend; });
+  const labels=Object.keys(byR);
+  CH['c2-status']=new Chart(document.getElementById('c2-status').getContext('2d'),{
+    type:'bar',
+    data:{labels, datasets:[
+      {label:'Sucesso',  data:labels.map(k=>byR[k].suc),   backgroundColor:'#16a34a', borderRadius:0, borderSkipped:false},
+      {label:'Falha',    data:labels.map(k=>byR[k].falha), backgroundColor:'#dc2626', borderRadius:0, borderSkipped:false},
+      {label:'Pendente', data:labels.map(k=>byR[k].pend),  backgroundColor:'#0d9488', borderRadius:4, borderSkipped:false}
+    ]},
+    options:{responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'#6b7280',font:{size:11},boxWidth:10}}, tooltip:TT},
+      scales:{x:{ticks:TICK, grid:GRID, stacked:true}, y:{ticks:TICK, grid:GRID, stacked:true}}
+    }
+  });
+}
+
+function c2Motor(){
+  kill('c2-motor');
+  const m={}; fOccs.forEach(o=>m[o.op]=(m[o.op]||0)+1);
+  const labels=Object.keys(m); const vals=Object.values(m);
+  if(!labels.length){ emptyToggle('c2-motor',true); return; } emptyToggle('c2-motor',false);
+  CH['c2-motor']=new Chart(document.getElementById('c2-motor').getContext('2d'),{
+    type:'bar',
+    data:{labels:labels.map(l=>l.split(' ')[0]), datasets:[{label:'Ocorrências', data:vals, backgroundColor:labels.map((_,i)=>PAL[i%PAL.length]), borderRadius:5, borderSkipped:false}]},
+    options:{indexAxis:'y', responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false}, tooltip:TT},
+      scales:{x:{ticks:TICK, grid:GRID}, y:{ticks:TICK, grid:GRID}}
+    }
+  });
+}
+
+/* ═══════════════════════════════════════════
+   GRÁFICOS — INDICADOR 3
+═══════════════════════════════════════════ */
+function c3Efic(){
+  kill('c3-efic');
+  const byR={};
+  fData.filter(r=>r.distP>0).forEach(r=>{ const k=rotaBase(r.rota); if(!byR[k])byR[k]={suc:0,dist:0}; byR[k].suc+=r.suc; byR[k].dist+=r.distP; });
+  const labels=Object.keys(byR).filter(k=>byR[k].dist>0);
+  if(!labels.length){ emptyToggle('c3-efic',true); return; } emptyToggle('c3-efic',false);
+  const vals=labels.map(k=>parseFloat((byR[k].suc/byR[k].dist).toFixed(4)));
+  CH['c3-efic']=new Chart(document.getElementById('c3-efic').getContext('2d'),{
+    type:'bar',
+    data:{labels, datasets:[{label:'suc/km', data:vals, backgroundColor:labels.map((_,i)=>PAL[i%PAL.length]), borderRadius:5, borderSkipped:false}]},
+    options:{responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false}, tooltip:{...TT, callbacks:{label:c=>{const k=labels[c.dataIndex]; return[` ${c.parsed.y.toFixed(4)} suc/km`,` ${byR[k].suc} sucessos · ${byR[k].dist.toFixed(1)} km`];}}}},
+      scales:{x:{ticks:TICK, grid:GRID}, y:{ticks:TICK, grid:GRID}}
+    }
+  });
+}
+
+function c3Dist(){
+  kill('c3-dist');
+  const byR={};
+  fData.forEach(r=>{ const k=rotaBase(r.rota); if(!byR[k])byR[k]={distP:0,distT:0}; byR[k].distP+=r.distP; byR[k].distT+=r.distT; });
+  const labels=Object.keys(byR);
+  if(!labels.length){ emptyToggle('c3-dist',true); return; } emptyToggle('c3-dist',false);
+  const vals=labels.map(k=>byR[k].distT>0?parseFloat((byR[k].distP/byR[k].distT*100).toFixed(1)):0);
+  const colors=vals.map(v=>v>=80?'#16a34a':v>=50?'#1d6fa4':v>0?'#d97706':'#dc2626');
+  CH['c3-dist']=new Chart(document.getElementById('c3-dist').getContext('2d'),{
+    type:'bar',
+    data:{labels, datasets:[{label:'% percorrida', data:vals, backgroundColor:colors, borderRadius:5, borderSkipped:false}]},
+    options:{indexAxis:'y', responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false}, tooltip:{...TT, callbacks:{label:c=>{const k=labels[c.dataIndex]; return[` ${c.parsed.x.toFixed(1)}%`,` ${byR[k].distP.toFixed(1)} / ${byR[k].distT.toFixed(1)} km`];}}}},
+      scales:{x:{ticks:{...TICK,callback:v=>v+'%'}, grid:GRID, max:100}, y:{ticks:TICK, grid:GRID}}
+    }
+  });
+}
+
+/* ═══════════════════════════════════════════
+   GRÁFICOS — INDICADOR 4
+═══════════════════════════════════════════ */
+function c4Ader(){
+  kill('c4-ader');
+  const byOp={};
+  fData.forEach(r=>{
+    if(!byOp[r.operador])byOp[r.operador]={plan:0,real:0,aderSum:0,cnt:0};
+    byOp[r.operador].plan   +=r.plan;
+    byOp[r.operador].real   +=r.real;
+    byOp[r.operador].aderSum+=r.ader;
+    byOp[r.operador].cnt++;
+  });
+  const ops=Object.keys(byOp);
+  if(!ops.length){ emptyToggle('c4-ader',true); return; } emptyToggle('c4-ader',false);
+  const aderVals=ops.map(k=>byOp[k].cnt>0?parseFloat((byOp[k].aderSum/byOp[k].cnt).toFixed(1)):0);
+  const labels  =ops.map(o=>o.split(' ')[0]);
+  CH['c4-ader']=new Chart(document.getElementById('c4-ader').getContext('2d'),{
+    type:'bar',
+    data:{labels, datasets:[
+      {label:'Planejados',   data:ops.map(k=>byOp[k].plan), backgroundColor:'#e5e7eb', borderRadius:4, borderSkipped:false, yAxisID:'y'},
+      {label:'Realizados',   data:ops.map(k=>byOp[k].real), backgroundColor:'#1d6fa4', borderRadius:4, borderSkipped:false, yAxisID:'y'},
+      {label:'Aderência (%)',data:aderVals, type:'line', borderColor:'#7c3aed', backgroundColor:'rgba(124,58,237,.12)', borderWidth:2.5, pointRadius:5, pointBackgroundColor:'#7c3aed', fill:true, tension:.3, yAxisID:'y2'}
+    ]},
+    options:{responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'#6b7280',font:{size:11},boxWidth:10}}, tooltip:TT},
+      scales:{
+        x:  {ticks:TICK, grid:GRID},
+        y:  {ticks:TICK, grid:GRID, title:{display:true,text:'Qtd. serviços',color:'#9ca3af',font:{size:10}}},
+        y2: {position:'right', min:0, max:100, ticks:{...TICK,callback:v=>v+'%'}, grid:{display:false}, title:{display:true,text:'Aderência',color:'#9ca3af',font:{size:10}}}
+      }
+    }
+  });
+}
+
+function c4Ranking(){
+  const byOp={};
+  fData.forEach(r=>{
+    if(!byOp[r.operador])byOp[r.operador]={sum:0,cnt:0,plan:0,real:0};
+    byOp[r.operador].sum+=r.ader; byOp[r.operador].cnt++;
+    byOp[r.operador].plan+=r.plan; byOp[r.operador].real+=r.real;
+  });
+  const sorted=Object.entries(byOp)
+    .map(([op,v])=>({op, ader:v.cnt>0?v.sum/v.cnt:0, plan:v.plan, real:v.real}))
+    .sort((a,b)=>b.ader-a.ader);
+  document.getElementById('ranking-count').textContent=sorted.length+' motoristas';
+  const list=document.getElementById('ranking-list');
+  if(!sorted.length){ list.innerHTML='<div class="no-data">Sem dados</div>'; return; }
+  const max=sorted[0].ader||1;
+  const medals=['🥇','🥈','🥉'], posC=['gold','silver','bronze'];
+  list.innerHTML=sorted.map((s,i)=>{
+    const ini=s.op.split(' ').slice(0,2).map(w=>w[0]).join('').toUpperCase();
+    const clr=s.ader>=95?'#16a34a':s.ader>=70?'#1d6fa4':s.ader>0?'#d97706':'#dc2626';
+    const bar=s.ader>=95?'var(--green)':s.ader>=70?'var(--blue)':s.ader>0?'#d97706':'var(--red)';
+    const taxa=s.plan>0?(s.real/s.plan*100).toFixed(0)+'%':'—';
+    return `<div class="ranking-item">
+      <div class="ranking-pos ${posC[i]||''}">${medals[i]||'#'+(i+1)}</div>
+      <div class="ranking-avatar">${ini}</div>
+      <div class="ranking-info">
+        <div class="ranking-name">${s.op}</div>
+        <div class="ranking-sub">${s.real}/${s.plan} serviços · taxa ${taxa}</div>
+      </div>
+      <div class="ranking-right">
+        <div class="ranking-score" style="color:${clr}">${s.ader.toFixed(0)}%</div>
+        <div class="rk-bar-track">
+          <div class="rk-bar-fill" style="width:${(s.ader/max*100).toFixed(0)}%;background:${bar}"></div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+/* ═══════════════════════════════════════════
+   TABELAS
+═══════════════════════════════════════════ */
+function tblOcc(){
+  const tbody=document.getElementById('tbody-occ');
+  document.getElementById('occ-count').textContent=fOccs.length+' registros';
+  if(!fOccs.length){ tbody.innerHTML='<tr><td colspan="5" class="no-data">Nenhuma ocorrência</td></tr>'; return; }
+  tbody.innerHTML=fOccs.map(o=>`<tr>
+    <td style="font-weight:600;color:#111;max-width:130px;overflow:hidden;text-overflow:ellipsis">${o.cliente}</td>
+    <td><span class="tag tag-red">${o.tipo}</span></td>
+    <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis">${o.desc}</td>
+    <td style="color:#1d6fa4;font-size:11px">${rotaBase(o.rota)}</td>
+    <td><span class="tag tag-gray">${o.status}</span></td>
+  </tr>`).join('');
+}
+
+function tblMot(){
+  const byOp={};
+  fData.forEach(r=>{
+    if(!byOp[r.operador])byOp[r.operador]={plan:0,real:0,suc:0,falha:0,pend:0,aderSum:0,cnt:0};
+    byOp[r.operador].plan   +=r.plan;    byOp[r.operador].real   +=r.real;
+    byOp[r.operador].suc    +=r.suc;     byOp[r.operador].falha  +=r.falha;
+    byOp[r.operador].pend   +=r.pend;    byOp[r.operador].aderSum+=r.ader;
+    byOp[r.operador].cnt++;
+  });
+  const occByOp={};
+  fOccs.forEach(o=>occByOp[o.op]=(occByOp[o.op]||0)+1);
+  const rows=Object.entries(byOp);
+  document.getElementById('mot-count').textContent=rows.length+' motoristas';
+  if(!rows.length){ document.getElementById('tbody-mot').innerHTML='<tr><td colspan="8" class="no-data">Sem dados</td></tr>'; return; }
+  document.getElementById('tbody-mot').innerHTML=rows.map(([op,v])=>{
+    const ader=v.cnt>0?v.aderSum/v.cnt:0;
+    const taxa=v.plan>0?v.real/v.plan*100:0;
+    const occ =occByOp[op]||0;
+    const fc  =taxa>=90?'fill-green':taxa>=50?'fill-blue':taxa>0?'fill-amber':'fill-red';
+    const sc  =taxa>=90?'#15803d':taxa>=50?'#1d6fa4':taxa>0?'#b45309':'#dc2626';
+    const ac  =ader>=95?'#15803d':ader>=70?'#1d6fa4':ader>0?'#b45309':'#dc2626';
+    return `<tr>
+      <td style="font-weight:600;color:#111" data-sort="${op}">${op}</td>
+      <td style="text-align:center" data-sort="${v.plan}">${v.plan}</td>
+      <td style="text-align:center" data-sort="${v.real}">${v.real}</td>
+      <td data-sort="${taxa}">
+        <div class="bar-wrap">
+          <div class="bar-track"><div class="bar-fill ${fc}" style="width:${Math.min(taxa,100)}%"></div></div>
+          <span style="font-size:11px;font-weight:700;min-width:34px;color:${sc}">${taxa.toFixed(0)}%</span>
+        </div>
+      </td>
+      <td style="text-align:center" data-sort="${v.falha}">${v.falha>0?`<span style="color:#dc2626;font-weight:700">${v.falha}</span>`:'<span style="color:#d1d5db">—</span>'}</td>
+      <td style="text-align:center" data-sort="${v.pend}">${v.pend>0?`<span style="color:#0d9488;font-weight:700">${v.pend}</span>`:'<span style="color:#d1d5db">—</span>'}</td>
+      <td style="text-align:center" data-sort="${occ}">${occ>0?`<span style="color:#d97706;font-weight:700">${occ}</span>`:'<span style="color:#d1d5db">—</span>'}</td>
+      <td data-sort="${ader}">
+        <div class="bar-wrap">
+          <div class="bar-track"><div class="bar-fill fill-purple" style="width:${Math.min(ader,100)}%"></div></div>
+          <span style="font-size:11px;font-weight:700;min-width:34px;color:${ac}">${ader.toFixed(0)}%</span>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+/* ═══════════════════════════════════════════
+   SORT TABELA
+═══════════════════════════════════════════ */
+function sortTbl(th, col){
+  const tbody=th.closest('table').querySelector('tbody');
+  const rows=[...tbody.querySelectorAll('tr')];
+  const asc=th.dataset.sort!=='asc'; th.dataset.sort=asc?'asc':'desc';
+  rows.sort((a,b)=>{
+    const av=a.cells[col]?.dataset.sort??a.cells[col]?.textContent.trim()??'';
+    const bv=b.cells[col]?.dataset.sort??b.cells[col]?.textContent.trim()??'';
+    const an=parseFloat(av), bn=parseFloat(bv);
+    if(!isNaN(an)&&!isNaN(bn)) return asc?an-bn:bn-an;
+    return asc?av.localeCompare(bv,'pt-BR'):bv.localeCompare(av,'pt-BR');
+  });
+  rows.forEach(r=>tbody.appendChild(r));
+}
+
+/* ═══════════════════════════════════════════
+   UTILS
+═══════════════════════════════════════════ */
+function txt(id, v){ const e=document.getElementById(id); if(e) e.textContent=v; }
+function setChip(id, text, cls){ const e=document.getElementById(id); if(e){ e.textContent=text; e.className='chip '+cls; } }
+
+window.addEventListener('DOMContentLoaded',()=>{
+  const now=new Date();
+  document.getElementById('footer-date').textContent=
+    `Gerado em: ${now.toLocaleDateString('pt-BR')} ${now.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}`;
+});
+</script>
+</body>
+</html>
